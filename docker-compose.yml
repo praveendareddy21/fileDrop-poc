@@ -1,0 +1,73 @@
+# FileDrop PoC: five services on one Compose network.
+# Usage: copy .env.example to .env, then `docker compose up --build`.
+services:
+  mongo:
+    image: mongo:8.0                  # pin the exact patch version once tested
+    command: ["--replSet", "rs0", "--bind_ip_all"]
+    volumes: ["mongo-data:/data/db"]
+    healthcheck:
+      # Initiates the single-member replica set on first start, then reports healthy once it is primary.
+      test:
+        - CMD
+        - mongosh
+        - --quiet
+        - --eval
+        - "try { rs.status() } catch (e) { rs.initiate({_id:'rs0',members:[{_id:0,host:'mongo:27017'}]}) }; quit(db.hello().isWritablePrimary ? 0 : 1)"
+      interval: 5s
+      timeout: 10s
+      retries: 20
+      start_period: 10s
+    restart: unless-stopped
+
+  rabbitmq:
+    image: rabbitmq:4-management
+    environment:
+      RABBITMQ_DEFAULT_USER: app
+      RABBITMQ_DEFAULT_PASS: ${RABBIT_PW:?Set RABBIT_PW in .env}
+    ports: ["127.0.0.1:15672:15672"]  # management console, this machine only
+    volumes: ["rabbit-data:/var/lib/rabbitmq"]
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 20s
+    restart: unless-stopped
+
+  api:
+    build: { context: ., dockerfile: apps/api/Dockerfile }
+    environment:
+      MONGO_URL: mongodb://mongo:27017/filedrop?replicaSet=rs0
+      AMQP_URL: amqp://app:${RABBIT_PW}@rabbitmq:5672
+      API_KEY: ${API_KEY:?Set API_KEY in .env}
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-100}
+    depends_on:
+      mongo: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+    restart: unless-stopped
+
+  worker:
+    build: { context: ., dockerfile: apps/worker/Dockerfile }
+    environment:
+      MONGO_URL: mongodb://mongo:27017/filedrop?replicaSet=rs0
+      AMQP_URL: amqp://app:${RABBIT_PW}@rabbitmq:5672
+      WORKER_PREFETCH: "10"
+      TZ: ${TZ:-UTC}                  # time zone used in generated descriptions
+    mem_limit: 128m
+    depends_on:
+      mongo: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+    restart: unless-stopped
+
+  web:
+    build: { context: ., dockerfile: apps/web/Dockerfile }
+    environment:
+      API_KEY: ${API_KEY}             # Nginx adds it to every /api request
+    ports: ["8080:80"]
+    depends_on:
+      api: { condition: service_healthy }
+    restart: unless-stopped
+
+volumes:
+  mongo-data: {}
+  rabbit-data: {}

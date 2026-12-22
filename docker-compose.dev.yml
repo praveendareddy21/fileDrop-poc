@@ -1,0 +1,10 @@
+# Development override: publish MongoDB and RabbitMQ on this machine so the API, worker
+# and web app can run with `npm run dev:*` outside Docker.
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d mongo rabbitmq
+services:
+  mongo:
+    ports: ["127.0.0.1:27017:27017"]
+  rabbitmq:
+    ports:
+      - "127.0.0.1:5672:5672"
+      - "127.0.0.1:15672:15672"

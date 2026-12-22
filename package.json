@@ -1,0 +1,22 @@
+{
+  "name": "filedrop-poc",
+  "private": true,
+  "version": "0.1.0",
+  "description": "FileDrop PoC: MongoDB GridFS file store with React UI, Fastify REST API and RabbitMQ worker",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "npm run build -w packages/shared && npm run build -w apps/api -w apps/worker -w apps/web",
+    "typecheck": "npm run build -w packages/shared && npm run typecheck -w apps/api -w apps/worker -w apps/web",
+    "test": "npm run build -w packages/shared && npm run test -w apps/api -w apps/worker",
+    "dev:infra": "docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d mongo rabbitmq",
+    "dev:api": "npm run dev -w apps/api",
+    "dev:worker": "npm run dev -w apps/worker",
+    "dev:web": "npm run dev -w apps/web"
+  }
+}
